@@ -17,7 +17,7 @@
 </head>
 <body>
   <h1>Banner Pattern Masks</h1>
-  <p>White 20×40 with black mask overlay. Load patterns from <code>/patterns.json</code>.</p>
+  <p>White 20×40 with mask overlay (black at full opacity; grays show spectrum patterns like gradients).</p>
   <div id="error" style="color: #f55; display: none;"></div>
   <div id="grid" class="grid"></div>
   <script>
@@ -34,13 +34,13 @@
           const ctx = canvas.getContext('2d')
           ctx.fillStyle = '#fff'
           ctx.fillRect(0, 0, w * scale, h * scale)
-          ctx.fillStyle = '#000'
           const mask = Array.isArray(p.mask) ? p.mask : []
           for (let i = 0; i < Math.min(mask.length, w * h); i++) {
             const v = mask[i]
             if (v > 0) {
               const x = (i % w) * scale
               const y = Math.floor(i / w) * scale
+              ctx.fillStyle = `rgba(0,0,0,${v})`
               ctx.fillRect(x, y, scale, scale)
             }
           }

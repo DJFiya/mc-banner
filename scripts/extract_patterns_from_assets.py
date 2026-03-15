@@ -65,18 +65,24 @@ ASSET_TO_PATTERN = {
 }
 
 
-def extract_mask(img: Image.Image, *, binarize: bool = False) -> np.ndarray:
+# Patterns that use a value spectrum (0–1), not binary; use luminance not alpha
+SPECTRUM_PATTERNS = {"gradient", "gradient_up"}
+
+
+def extract_mask(img: Image.Image, *, binarize: bool = False, use_luminance: bool = False) -> np.ndarray:
     """
     Extract 20×40 mask from banner texture.
-    Uses alpha channel; crops front region and resizes to 20×40.
+    Alpha for most; luminance for spectrum patterns (gradient).
     """
     arr = np.array(img)
     if arr.ndim == 2:
         data = arr.astype(np.float32) / 255.0
-    elif arr.shape[2] == 4:
-        data = arr[:, :, 3].astype(np.float32) / 255.0
+    elif arr.shape[2] >= 3:
+        lum = (0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]).astype(np.float32) / 255.0
+        alpha = arr[:, :, 3].astype(np.float32) / 255.0 if arr.shape[2] == 4 else np.ones_like(lum)
+        data = lum if use_luminance else alpha
     else:
-        data = (0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]).astype(np.float32) / 255.0
+        data = np.array(img, dtype=np.float32) / 255.0
 
     h_src, w_src = data.shape
 
@@ -113,7 +119,11 @@ def main():
         pat_id, pat_name = ASSET_TO_PATTERN[stem]
         img = Image.open(png_path)
         img = img.convert("RGBA")  # ensure we have alpha
-        mask = extract_mask(img, binarize=(stem in ("triangle_bottom", "triangle_top")))
+        mask = extract_mask(
+            img,
+            binarize=(stem in ("triangle_bottom", "triangle_top")),
+            use_luminance=(stem in SPECTRUM_PATTERNS),
+        )
         mask_flat = mask.flatten().tolist()
         patterns.append({"id": pat_id, "name": pat_name, "mask": mask_flat})
         print(f"  {stem} -> {pat_id}")
