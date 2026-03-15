@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useRef } from 'react'
 
 const W = 20, H = 40
 
@@ -26,18 +26,8 @@ function clonePixels(pixels) {
 export default function PixelArtCanvas({ pixels, onChange, displayCellSize = 10 }) {
   const [color, setColor] = useState('#000000')
   const [isDrawing, setIsDrawing] = useState(false)
-  const [pickerOpen, setPickerOpen] = useState(false)
   const gridRef = useRef(null)
-  const pickerRef = useRef(null)
-
-  useEffect(() => {
-    if (!pickerOpen) return
-    const close = (e) => {
-      if (pickerRef.current && !pickerRef.current.contains(e.target)) setPickerOpen(false)
-    }
-    document.addEventListener('pointerdown', close)
-    return () => document.removeEventListener('pointerdown', close)
-  }, [pickerOpen])
+  const colorInputRef = useRef(null)
 
   const getCell = useCallback((e) => {
     const el = gridRef.current
@@ -118,73 +108,49 @@ export default function PixelArtCanvas({ pixels, onChange, displayCellSize = 10 
           ))
         )}
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', position: 'relative' }}>
-        <div ref={pickerRef} style={{ position: 'relative' }}>
-          <button
-            type="button"
-            onClick={() => setPickerOpen((o) => !o)}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <input
+          ref={colorInputRef}
+          type="color"
+          value={color}
+          onChange={(e) => setColor(e.target.value)}
+          aria-label="Pick drawing color"
+          style={{
+            position: 'absolute',
+            width: 1,
+            height: 1,
+            opacity: 0,
+            pointerEvents: 'none',
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => colorInputRef.current?.click()}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '6px 10px',
+            borderRadius: 8,
+            fontSize: 13,
+            color: 'var(--muted)',
+            border: '1px solid var(--border)',
+            background: 'var(--surface)',
+            cursor: 'pointer',
+          }}
+        >
+          <span
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '6px 10px',
-              borderRadius: 8,
-              fontSize: 13,
-              color: 'var(--muted)',
+              width: 24,
+              height: 24,
+              borderRadius: 6,
+              background: color,
               border: '1px solid var(--border)',
-              background: 'var(--surface)',
-              cursor: 'pointer',
+              flexShrink: 0,
             }}
-          >
-            <span
-              style={{
-                width: 24,
-                height: 24,
-                borderRadius: 6,
-                background: color,
-                border: '1px solid var(--border)',
-                flexShrink: 0,
-              }}
-            />
-            Color
-          </button>
-          {pickerOpen && (
-            <div
-              style={{
-                position: 'absolute',
-                left: 0,
-                top: '100%',
-                marginTop: 6,
-                padding: 12,
-                background: 'var(--surface)',
-                border: '1px solid var(--border)',
-                borderRadius: 10,
-                boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
-                zIndex: 10,
-              }}
-            >
-              <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
-                Pick color
-              </div>
-              <input
-                type="color"
-                value={color}
-                onChange={(e) => setColor(e.target.value)}
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  minWidth: 160,
-                  height: 36,
-                  padding: 2,
-                  border: '1px solid var(--border)',
-                  borderRadius: 8,
-                  cursor: 'pointer',
-                  background: 'var(--surface2)',
-                }}
-              />
-            </div>
-          )}
-        </div>
+          />
+          Color
+        </button>
         <button
           type="button"
           onClick={handleClear}
