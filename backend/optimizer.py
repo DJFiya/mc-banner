@@ -82,7 +82,9 @@ def render_layer(
     return canvas * (1.0 - m) + c * m
 
 
-BEAM_WIDTH = 2  # Keep top 2 layer sequences for better approximation
+BEAM_WIDTH = 6  # Keep top 6 layer sequences; more paths = better approximation
+
+DYE_PRUNE_K = 6  # Per pattern: only try top K dyes by distance to mean target in mask region
 
 def _score_candidates_linear(candidates: np.ndarray, target_linear: np.ndarray) -> np.ndarray:
     """candidates (n, H, W, 3) sRGB [0,255], target_linear (H, W, 3). Returns (n,) perceptual MSE in linear space."""
@@ -90,6 +92,25 @@ def _score_candidates_linear(candidates: np.ndarray, target_linear: np.ndarray) 
     diff = lin - target_linear[np.newaxis]
     errs = (diff ** 2 * _W[np.newaxis, np.newaxis, np.newaxis, :]).mean(axis=(1, 2, 3))
     return errs
+
+
+def _top_dye_indices_for_pattern(
+    mask: np.ndarray,
+    target_linear: np.ndarray,
+    dye_colors_arr: np.ndarray,
+    k: int = DYE_PRUNE_K,
+) -> np.ndarray:
+    """Return indices of top k dyes by perceptual distance to mask-weighted mean of target.
+    Target is quantized to 16 dyes, so best choices are usually near the mean color in the mask region."""
+    m = mask[:, :, np.newaxis]  # (H, W, 1)
+    total = m.sum()
+    if total < 1e-9:
+        return np.arange(len(dye_colors_arr), dtype=np.int32)[:k]  # fallback: first k
+    mean_linear = (target_linear * m).sum(axis=(0, 1)) / total  # (3,)
+    lin_dyes = _to_linear(dye_colors_arr)  # (16, 3)
+    diff = lin_dyes - mean_linear[np.newaxis, :]
+    d2 = (diff ** 2 * _W[np.newaxis, :]).sum(axis=1)
+    return np.argsort(d2)[:k]
 
 def optimize(
     target_rgb: np.ndarray,
@@ -142,25 +163,32 @@ def optimize(
             for pat in PATTERNS:
                 mask = pat["mask"]
                 m = mask[:, :, np.newaxis]
+                # Dye pruning: only try top K dyes by distance to mean target in mask region
+                d_indices = _top_dye_indices_for_pattern(mask, target_linear, dye_colors_arr)
+                pruned_colors = dye_colors_arr[d_indices]
                 base = canvas * (1.0 - m)
-                # (n_dyes, H, W, 3)
-                next_canvases = base[np.newaxis] + dye_colors_arr[:, np.newaxis, np.newaxis, :] * m[np.newaxis]
+                next_canvases = base[np.newaxis] + pruned_colors[:, np.newaxis, np.newaxis, :] * m[np.newaxis]
                 errs = _score_candidates_linear(next_canvases, target_linear)
 
-                for d_idx in range(len(dye_items)):
-                    err = float(errs[d_idx])
+                for i, d_idx in enumerate(d_indices):
+                    err = float(errs[i])
+                    dye_name = dye_items[d_idx][0]
                     record = {
                         "layer": layer_i + layer_offset,
                         "pattern_id": pat["id"],
                         "pattern_name": pat["name"],
-                        "dye": dye_items[d_idx][0],
-                        "color_rgb": list(DYE_COLORS[dye_items[d_idx][0]]),
+                        "dye": dye_name,
+                        "color_rgb": list(DYE_COLORS[dye_name]),
                         "error_after": round(err, 6),
                     }
-                    candidates_for_beam.append((next_canvases[d_idx].copy(), chosen + [record], err))
+                    candidates_for_beam.append((next_canvases[i].copy(), chosen + [record], err))
 
-        # Keep top BEAM_WIDTH by error
-        candidates_for_beam.sort(key=lambda x: x[2])
+        # Keep top BEAM_WIDTH; deterministic tie-break by pattern_id, dye
+        def _sort_key(x):
+            c, recs, e = x
+            last = recs[-1]
+            return (round(e, 6), last["pattern_id"], last["dye"])
+        candidates_for_beam.sort(key=_sort_key)
         beam = candidates_for_beam[:BEAM_WIDTH]
 
         best_err = beam[0][2]

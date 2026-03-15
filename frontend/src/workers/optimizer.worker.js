@@ -64,7 +64,33 @@ function mse(canvas, target) {
   return err / (W * H)
 }
 
-const BEAM_WIDTH = 2
+const BEAM_WIDTH = 6
+const DYE_PRUNE_K = 6
+
+// Return dye names (in DYE_ENTRIES order) for top K by perceptual distance to mean target in mask region
+function topDyesForPattern(mask, target, k = DYE_PRUNE_K) {
+  const wr = 0.299, wg = 0.587, wb = 0.114
+  let sumR = 0, sumG = 0, sumB = 0, total = 0
+  for (let i = 0; i < W * H; i++) {
+    const m = mask[i]
+    if (m > 0) {
+      sumR += toLinear(target[i * 4])     * m
+      sumG += toLinear(target[i * 4 + 1]) * m
+      sumB += toLinear(target[i * 4 + 2]) * m
+      total += m
+    }
+  }
+  if (total < 1e-9) return DYE_ENTRIES.slice(0, k).map(([name]) => name)
+  const meanL = [sumR / total, sumG / total, sumB / total]
+  const scores = DYE_ENTRIES.map(([, color]) => {
+    const lr = toLinear(color[0]) - meanL[0]
+    const lg = toLinear(color[1]) - meanL[1]
+    const lb = toLinear(color[2]) - meanL[2]
+    return wr * lr * lr + wg * lg * lg + wb * lb * lb
+  })
+  const indices = scores.map((s, i) => [s, i]).sort((a, b) => a[0] - b[0]).slice(0, k).map(([, i]) => i)
+  return indices.map(i => DYE_ENTRIES[i][0])
+}
 
 self.onmessage = function(e) {
   const { imageData, maxLayers, baseDye, patterns: patternsData } = e.data
@@ -112,7 +138,9 @@ self.onmessage = function(e) {
 
     for (const { canvas, chosen } of beam) {
       for (const pat of PATTERNS) {
-        for (const [dyeName, color] of DYE_ENTRIES) {
+        const topDyes = topDyesForPattern(pat.mask, target)
+        for (const dyeName of topDyes) {
+          const color = DYE_COLORS[dyeName]
           const next = renderLayer(canvas, pat.mask, color)
           const err = mse(next, target)
           candidates.push({
@@ -122,7 +150,7 @@ self.onmessage = function(e) {
               pattern_id: pat.id,
               pattern_name: pat.name,
               dye: dyeName,
-              color_rgb: DYE_COLORS[dyeName],
+              color_rgb: color,
               error_after: Math.round(err * 1e6) / 1e6,
             }),
             err,
@@ -131,7 +159,15 @@ self.onmessage = function(e) {
       }
     }
 
-    candidates.sort((a, b) => a.err - b.err)
+    candidates.sort((a, b) => {
+      const ea = Math.round(a.err * 1e6) / 1e6
+      const eb = Math.round(b.err * 1e6) / 1e6
+      if (ea !== eb) return ea - eb
+      if (a.chosen[a.chosen.length - 1].pattern_id !== b.chosen[b.chosen.length - 1].pattern_id) {
+        return a.chosen[a.chosen.length - 1].pattern_id.localeCompare(b.chosen[b.chosen.length - 1].pattern_id)
+      }
+      return a.chosen[a.chosen.length - 1].dye.localeCompare(b.chosen[b.chosen.length - 1].dye)
+    })
     beam = candidates.slice(0, BEAM_WIDTH)
 
     const best = beam[0]
