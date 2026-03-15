@@ -86,56 +86,95 @@ function renderLayer(canvas, mask, color) {
   return next
 }
 
+// sRGB [0,255] -> linear [0,1]
+function toLinear(v) {
+  v = v / 255
+  return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+}
+
+// Perceptual MSE in linear RGB (matches backend)
 function mse(canvas, target) {
-  // target is Uint8ClampedArray (RGBA)
-  let err = 0
   const wr = 0.299, wg = 0.587, wb = 0.114
+  let err = 0
   for (let i = 0; i < W * H; i++) {
-    const dr = (canvas[i*3]   - target[i*4])   / 255
-    const dg = (canvas[i*3+1] - target[i*4+1]) / 255
-    const db = (canvas[i*3+2] - target[i*4+2]) / 255
-    err += wr*dr*dr + wg*dg*dg + wb*db*db
+    const lr = toLinear(canvas[i*3])   - toLinear(target[i*4])
+    const lg = toLinear(canvas[i*3+1]) - toLinear(target[i*4+1])
+    const lb = toLinear(canvas[i*3+2]) - toLinear(target[i*4+2])
+    err += wr * lr * lr + wg * lg * lg + wb * lb * lb
   }
   return err / (W * H)
 }
 
+const BEAM_WIDTH = 2
+
 self.onmessage = function(e) {
-  const { imageData, maxLayers } = e.data
-  // imageData.data is Uint8ClampedArray, RGBA, length W*H*4
+  const { imageData, maxLayers, baseDye } = e.data
   const target = imageData.data
 
-  let canvas = new Float32Array(W * H * 3).fill(255)
-  const chosen = []
+  // Optional base dye: start from a solid banner color instead of white
+  const useBaseDye = baseDye && DYE_COLORS[baseDye]
 
-  for (let layer = 0; layer < maxLayers; layer++) {
-    let bestErr = Infinity, bestPat = null, bestDye = null, bestCanvas = null
+  let beam
+  if (useBaseDye) {
+    const color = DYE_COLORS[baseDye]
+    const canvas = new Float32Array(W * H * 3)
+    for (let i = 0; i < W * H; i++) {
+      canvas[i * 3] = color[0]; canvas[i * 3 + 1] = color[1]; canvas[i * 3 + 2] = color[2]
+    }
+    const err = mse(canvas, target)
+    beam = [{
+      canvas,
+      chosen: [{
+        layer: 1,
+        pattern_id: 'base',
+        pattern_name: 'Solid color',
+        dye: baseDye,
+        color_rgb: color,
+        error_after: Math.round(err * 1e6) / 1e6,
+      }],
+      err,
+    }]
+  } else {
+    beam = [{ canvas: new Float32Array(W * H * 3).fill(255), chosen: [], err: Infinity }]
+  }
 
-    for (const pat of PATTERNS) {
-      for (const [dyeName, color] of DYE_ENTRIES) {
-        const next = renderLayer(canvas, pat.mask, color)
-        const err = mse(next, target)
-        if (err < bestErr) {
-          bestErr = err; bestPat = pat; bestDye = dyeName; bestCanvas = next
+  const numGreedyLayers = useBaseDye ? maxLayers - 1 : maxLayers
+  const layerOffset = useBaseDye ? 2 : 1
+
+  for (let layer = 0; layer < numGreedyLayers; layer++) {
+    const candidates = []
+
+    for (const { canvas, chosen } of beam) {
+      for (const pat of PATTERNS) {
+        for (const [dyeName, color] of DYE_ENTRIES) {
+          const next = renderLayer(canvas, pat.mask, color)
+          const err = mse(next, target)
+          candidates.push({
+            canvas: next,
+            chosen: chosen.concat({
+              layer: layer + layerOffset,
+              pattern_id: pat.id,
+              pattern_name: pat.name,
+              dye: dyeName,
+              color_rgb: DYE_COLORS[dyeName],
+              error_after: Math.round(err * 1e6) / 1e6,
+            }),
+            err,
+          })
         }
       }
     }
 
-    canvas = bestCanvas
-    chosen.push({
-      layer: layer + 1,
-      pattern_id:   bestPat.id,
-      pattern_name: bestPat.name,
-      dye:          bestDye,
-      color_rgb:    DYE_COLORS[bestDye],
-      error_after:  bestErr,
-    })
+    candidates.sort((a, b) => a.err - b.err)
+    beam = candidates.slice(0, BEAM_WIDTH)
 
-    self.postMessage({ type: 'progress', layer: layer + 1, total: maxLayers, error: bestErr, canvas: Array.from(canvas) })
+    const best = beam[0]
+    self.postMessage({ type: 'progress', layer: layer + layerOffset, total: maxLayers, error: best.err, canvas: Array.from(best.canvas) })
 
-    if (layer > 0 && Math.abs(chosen[layer-1].error_after - bestErr) < 1e-7) break
+    if (layer > 0 && best.chosen.length >= 2 && Math.abs(best.chosen[best.chosen.length - 2].error_after - best.err) < 1e-6) break
   }
 
-  // Build final pixel array (H, W, 3)
+  const { canvas, chosen } = beam[0]
   const finalPixels = []
   for (let y = 0; y < H; y++) {
     const row = []

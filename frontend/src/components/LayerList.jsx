@@ -8,8 +8,9 @@ const DYE_LABELS = {
 export default function LayerList({ layers }) {
   if (!layers || layers.length === 0) return null
 
-  const lastErr = layers[layers.length - 1].error_after
-  const similarity = Math.max(0, Math.round((1 - lastErr / 0.15) * 100))
+  // Same perceptual MSE scale as backend/worker (linear RGB). Error 0 = 100%, 0.08+ ≈ 0%
+  const lastErr = Number(layers[layers.length - 1].error_after)
+  const similarity = Math.max(0, Math.min(100, Math.round((1 - lastErr / 0.08) * 100)))
 
   return (
     <div style={{

@@ -6,6 +6,25 @@ import PixelArtCanvas, { createWhiteGrid } from './components/PixelArtCanvas.jsx
 
 const W = 20, H = 40
 
+const BASE_DYE_OPTIONS = [
+  { id: '', label: 'White (default)' },
+  { id: 'orange', label: 'Orange' },
+  { id: 'magenta', label: 'Magenta' },
+  { id: 'light_blue', label: 'Light Blue' },
+  { id: 'yellow', label: 'Yellow' },
+  { id: 'lime', label: 'Lime' },
+  { id: 'pink', label: 'Pink' },
+  { id: 'gray', label: 'Gray' },
+  { id: 'light_gray', label: 'Light Gray' },
+  { id: 'cyan', label: 'Cyan' },
+  { id: 'purple', label: 'Purple' },
+  { id: 'blue', label: 'Blue' },
+  { id: 'brown', label: 'Brown' },
+  { id: 'green', label: 'Green' },
+  { id: 'red', label: 'Red' },
+  { id: 'black', label: 'Black' },
+]
+
 // Convert ImageData pixels (RGBA flat) to (H,W,3) nested array for DiffCanvas
 function imageDataToNested(data) {
   const rows = []
@@ -37,6 +56,7 @@ export default function App() {
   const [file, setFile] = useState(null)
   const [sourceMode, setSourceMode] = useState('upload') // 'upload' | 'draw'
   const [maxLayers, setMaxLayers] = useState(6)
+  const [baseDye, setBaseDye] = useState('') // '' or 'white' = start from white; other dye id = start from that color
   const [mode, setMode] = useState('backend') // 'backend' | 'worker'
 
   const [sourcePixels, setSourcePixels] = useState(null)   // (H,W,3) nested
@@ -84,7 +104,9 @@ export default function App() {
     form.append('file', file)
 
     try {
-      const res = await fetch(`/api/optimize?max_layers=${maxLayers}`, { method: 'POST', body: form })
+      const params = new URLSearchParams({ max_layers: maxLayers })
+      if (baseDye && baseDye !== 'white') params.set('base_dye', baseDye)
+      const res = await fetch(`/api/optimize?${params}`, { method: 'POST', body: form })
       if (!res.ok) throw new Error(`Server error ${res.status}`)
       const data = await res.json()
       setSourcePixels(data.source_pixels)
@@ -137,7 +159,7 @@ export default function App() {
         worker.terminate()
       }
 
-      worker.postMessage({ imageData, maxLayers })
+      worker.postMessage({ imageData, maxLayers, baseDye: baseDye && baseDye !== 'white' ? baseDye : null })
     }
     img.src = URL.createObjectURL(file)
   }
@@ -179,7 +201,7 @@ export default function App() {
       setStatus('error'); setStatusMsg(`Worker error: ${e.message}`)
       worker.terminate()
     }
-    worker.postMessage({ imageData, maxLayers })
+    worker.postMessage({ imageData, maxLayers, baseDye: baseDye && baseDye !== 'white' ? baseDye : null })
   }
 
   // ── render ─────────────────────────────────────────────────────────────────
@@ -268,6 +290,22 @@ export default function App() {
               style={{ flex: 1, minWidth: 80 }}
             />
             <span style={{ fontSize: 14, fontWeight: 600, minWidth: 16 }}>{maxLayers}</span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <label style={{ fontSize: 13, color: 'var(--muted)', whiteSpace: 'nowrap' }}>Base dye</label>
+            <select
+              value={baseDye}
+              onChange={(e) => setBaseDye(e.target.value)}
+              style={{
+                fontSize: 13, padding: '5px 8px', borderRadius: 6, border: '1px solid var(--border)',
+                background: 'var(--surface2)', color: 'var(--text)', minWidth: 120,
+              }}
+            >
+              {BASE_DYE_OPTIONS.map(({ id, label }) => (
+                <option key={id || 'default'} value={id}>{label}</option>
+              ))}
+            </select>
           </div>
 
           <div style={{ display: 'flex', gap: 6 }}>
