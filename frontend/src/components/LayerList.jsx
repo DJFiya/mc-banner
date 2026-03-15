@@ -68,8 +68,11 @@ export default function LayerList({ layers }) {
       </div>
 
       <p style={{ marginTop: '1rem', fontSize: 12, color: 'var(--muted)', lineHeight: 1.6 }}>
-        Apply these layers in order using a <strong style={{ color: 'var(--text)' }}>Loom</strong>.
-        Start with the base color on a blank banner, then add each pattern layer with the specified dye.
+        {layers.length > 6 ? (
+          <>Apply these layers in order. Beyond 6 layers you must use <strong style={{ color: '#f59e0b' }}>commands</strong> — the Loom only supports up to 6 layers.</>
+        ) : (
+          <>Apply these layers in order using a <strong style={{ color: 'var(--text)' }}>Loom</strong>. Start with the base color on a blank banner, then add each pattern layer with the specified dye.</>
+        )}
       </p>
     </div>
   )

@@ -303,12 +303,27 @@ export default function App() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
             <label style={{ fontSize: 13, color: 'var(--muted)', whiteSpace: 'nowrap' }}>Max layers</label>
             <input
-              type="range" min={1} max={6} step={1} value={maxLayers}
+              type="range" min={1} max={16} step={1} value={maxLayers}
               onChange={(e) => setMaxLayers(+e.target.value)}
               style={{ flex: 1, minWidth: 80 }}
             />
             <span style={{ fontSize: 14, fontWeight: 600, minWidth: 16 }}>{maxLayers}</span>
           </div>
+
+          {maxLayers > 6 && (
+            <div style={{
+              flex: '1 1 100%',
+              fontSize: 12,
+              color: '#f59e0b',
+              background: 'rgba(245,158,11,0.12)',
+              border: '1px solid rgba(245,158,11,0.3)',
+              borderRadius: 6,
+              padding: '6px 10px',
+              marginLeft: 0,
+            }}>
+              ⚠️ Beyond 6 layers you must apply patterns using <strong>commands</strong> — the Loom only supports up to 6 layers.
+            </div>
+          )}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <label style={{ fontSize: 13, color: 'var(--muted)', whiteSpace: 'nowrap' }}>Base dye</label>

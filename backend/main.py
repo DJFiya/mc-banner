@@ -55,7 +55,7 @@ async def optimize_banner(
         logger.warning("optimize: 400 File must be an image (content_type=%s)", file.content_type)
         raise HTTPException(status_code=400, detail="File must be an image")
 
-    max_layers = max(1, min(6, max_layers))
+    max_layers = max(1, min(16, max_layers))
 
     try:
         data = await file.read()

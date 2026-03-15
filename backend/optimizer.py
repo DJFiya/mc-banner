@@ -102,7 +102,7 @@ def optimize(
     Uses linear RGB for perceptual error.
 
     target_rgb: (H, W, 3) uint8 array
-    max_layers: 1–6
+    max_layers: 1–16
     base_dye: optional Minecraft dye name to start from (e.g. "black", "red"). If None, start from white.
     progress_cb: optional callable(layer_idx, total, error) for progress reporting
 
