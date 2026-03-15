@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Banner Pattern Masks</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; padding: 1rem; background: #1a1a1a; color: #eee; }
+    h1 { margin-bottom: 0.5rem; }
+    p { color: #999; margin-bottom: 1.5rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1rem; }
+    .card { background: #2a2a2a; padding: 0.75rem; border-radius: 8px; text-align: center; }
+    .card canvas { display: block; margin: 0 auto 0.5rem; image-rendering: pixelated; image-rendering: crisp-edges; border: 1px solid #444; }
+    .card .id { font-size: 11px; color: #888; }
+    .card .name { font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Banner Pattern Masks</h1>
+  <p>White 20×40 with black mask overlay. Load patterns from <code>/patterns.json</code>.</p>
+  <div id="error" style="color: #f55; display: none;"></div>
+  <div id="grid" class="grid"></div>
+  <script>
+    fetch('/patterns.json')
+      .then(r => r.ok ? r.json() : Promise.reject(new Error('Failed to load /patterns.json')))
+      .then(data => {
+        const { w = 20, h = 40, patterns } = data
+        const scale = 5
+        const grid = document.getElementById('grid')
+        for (const p of patterns) {
+          const canvas = document.createElement('canvas')
+          canvas.width = w * scale
+          canvas.height = h * scale
+          const ctx = canvas.getContext('2d')
+          ctx.fillStyle = '#fff'
+          ctx.fillRect(0, 0, w * scale, h * scale)
+          ctx.fillStyle = '#000'
+          const mask = Array.isArray(p.mask) ? p.mask : []
+          for (let i = 0; i < Math.min(mask.length, w * h); i++) {
+            const v = mask[i]
+            if (v > 0) {
+              const x = (i % w) * scale
+              const y = Math.floor(i / w) * scale
+              ctx.fillRect(x, y, scale, scale)
+            }
+          }
+          const card = document.createElement('div')
+          card.className = 'card'
+          card.innerHTML = `<canvas></canvas><div class="id">${p.id}</div><div class="name">${p.name}</div>`
+          card.querySelector('canvas').replaceWith(canvas)
+          grid.appendChild(card)
+        }
+      })
+      .catch(err => {
+        document.getElementById('error').textContent = err.message + ' — Run the dev server (npm run dev) and open this page at http://localhost:5173/patterns-viewer.html'
+        document.getElementById('error').style.display = 'block'
+      })
+  </script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import BannerCanvas from './components/BannerCanvas.jsx'
 import DiffCanvas from './components/DiffCanvas.jsx'
 import LayerList from './components/LayerList.jsx'
@@ -6,6 +6,9 @@ import PixelArtCanvas, { createWhiteGrid } from './components/PixelArtCanvas.jsx
 import { DYE_PALETTE, DYE_RGBS, quantizeToDyeColors } from './constants/dyes.js'
 
 const W = 20, H = 40
+
+// Single source of truth: patterns loaded from /patterns.json
+const patternsRef = { current: null }
 
 const BASE_DYE_OPTIONS = [
   { id: '', label: 'White (default)' },
@@ -56,6 +59,12 @@ export default function App() {
 
   const workerRef = useRef(null)
   const dropRef = useRef(null)
+  useEffect(() => {
+    fetch('/patterns.json')
+      .then((r) => r.json())
+      .then((data) => { patternsRef.current = data })
+      .catch(() => {})
+  }, [])
 
   // ── drop zone ──────────────────────────────────────────────────────────────
   const handleFile = useCallback((f) => {
@@ -131,8 +140,12 @@ export default function App() {
       workerRef.current = worker
 
       worker.onmessage = (e) => {
-        const { type, layer, total, error, canvas, layers: doneLayers, finalPixels } = e.data
-        if (type === 'progress') {
+        const { type, layer, total, error, canvas, layers: doneLayers, finalPixels, message } = e.data
+        if (type === 'error') {
+          setStatus('error')
+          setStatusMsg(message || 'Worker error')
+          worker.terminate()
+        } else if (type === 'progress') {
           setProgress(Math.round((layer / total) * 100))
           setStatusMsg(`Layer ${layer}/${total} — error: ${error.toFixed(5)}`)
           setLivePixels(canvas) // flat array
@@ -150,7 +163,12 @@ export default function App() {
       }
 
       const imageDataForWorker = nestedToImageData(quantized)
-      worker.postMessage({ imageData: imageDataForWorker, maxLayers, baseDye: baseDye && baseDye !== 'white' ? baseDye : null })
+      worker.postMessage({
+        imageData: imageDataForWorker,
+        maxLayers,
+        baseDye: baseDye && baseDye !== 'white' ? baseDye : null,
+        patterns: patternsRef.current,
+      })
     }
     img.src = URL.createObjectURL(file)
   }
@@ -175,8 +193,12 @@ export default function App() {
     workerRef.current = worker
 
     worker.onmessage = (e) => {
-      const { type, layer, total, error, canvas, layers: doneLayers, finalPixels } = e.data
-      if (type === 'progress') {
+      const { type, layer, total, error, canvas, layers: doneLayers, finalPixels, message } = e.data
+      if (type === 'error') {
+        setStatus('error')
+        setStatusMsg(message || 'Worker error')
+        worker.terminate()
+      } else if (type === 'progress') {
         setProgress(Math.round((layer / total) * 100))
         setStatusMsg(`Layer ${layer}/${total} — error: ${error.toFixed(5)}`)
         setLivePixels(canvas)
@@ -192,7 +214,12 @@ export default function App() {
       setStatus('error'); setStatusMsg(`Worker error: ${e.message}`)
       worker.terminate()
     }
-    worker.postMessage({ imageData, maxLayers, baseDye: baseDye && baseDye !== 'white' ? baseDye : null })
+    worker.postMessage({
+      imageData,
+      maxLayers,
+      baseDye: baseDye && baseDye !== 'white' ? baseDye : null,
+      patterns: patternsRef.current,
+    })
   }
 
   // ── render ─────────────────────────────────────────────────────────────────
