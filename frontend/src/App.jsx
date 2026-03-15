@@ -3,26 +3,13 @@ import BannerCanvas from './components/BannerCanvas.jsx'
 import DiffCanvas from './components/DiffCanvas.jsx'
 import LayerList from './components/LayerList.jsx'
 import PixelArtCanvas, { createWhiteGrid } from './components/PixelArtCanvas.jsx'
+import { DYE_PALETTE, DYE_RGBS, quantizeToDyeColors } from './constants/dyes.js'
 
 const W = 20, H = 40
 
 const BASE_DYE_OPTIONS = [
   { id: '', label: 'White (default)' },
-  { id: 'orange', label: 'Orange' },
-  { id: 'magenta', label: 'Magenta' },
-  { id: 'light_blue', label: 'Light Blue' },
-  { id: 'yellow', label: 'Yellow' },
-  { id: 'lime', label: 'Lime' },
-  { id: 'pink', label: 'Pink' },
-  { id: 'gray', label: 'Gray' },
-  { id: 'light_gray', label: 'Light Gray' },
-  { id: 'cyan', label: 'Cyan' },
-  { id: 'purple', label: 'Purple' },
-  { id: 'blue', label: 'Blue' },
-  { id: 'brown', label: 'Brown' },
-  { id: 'green', label: 'Green' },
-  { id: 'red', label: 'Red' },
-  { id: 'black', label: 'Black' },
+  ...DYE_PALETTE.slice(1).map((d) => ({ id: d.id, label: d.label })),
 ]
 
 // Convert ImageData pixels (RGBA flat) to (H,W,3) nested array for DiffCanvas
@@ -79,14 +66,15 @@ export default function App() {
     setStatus(null)
     setStatusMsg('')
 
-    // Preview resized source
+    // Preview resized source, quantized to 16 dye colors
     const img = new Image()
     img.onload = () => {
       const c = document.createElement('canvas')
       c.width = W; c.height = H
       c.getContext('2d').drawImage(img, 0, 0, W, H)
       const data = c.getContext('2d').getImageData(0, 0, W, H)
-      setSourcePixels(imageDataToNested(data.data))
+      const nested = imageDataToNested(data.data)
+      setSourcePixels(quantizeToDyeColors(nested, DYE_RGBS))
     }
     img.src = URL.createObjectURL(f)
   }, [])
@@ -135,7 +123,9 @@ export default function App() {
       const ctx = c.getContext('2d')
       ctx.drawImage(img, 0, 0, W, H)
       const imageData = ctx.getImageData(0, 0, W, H)
-      setSourcePixels(imageDataToNested(imageData.data))
+      const nested = imageDataToNested(imageData.data)
+      const quantized = quantizeToDyeColors(nested, DYE_RGBS)
+      setSourcePixels(quantized)
 
       const worker = new Worker(new URL('./workers/optimizer.worker.js', import.meta.url), { type: 'module' })
       workerRef.current = worker
@@ -159,7 +149,8 @@ export default function App() {
         worker.terminate()
       }
 
-      worker.postMessage({ imageData, maxLayers, baseDye: baseDye && baseDye !== 'white' ? baseDye : null })
+      const imageDataForWorker = nestedToImageData(quantized)
+      worker.postMessage({ imageData: imageDataForWorker, maxLayers, baseDye: baseDye && baseDye !== 'white' ? baseDye : null })
     }
     img.src = URL.createObjectURL(file)
   }

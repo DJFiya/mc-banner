@@ -6,7 +6,7 @@ from PIL import Image
 import numpy as np
 import io
 
-from optimizer import optimize, DYE_COLORS
+from optimizer import optimize, DYE_COLORS, quantize_to_dye_colors
 from patterns import PATTERNS, W, H
 
 logger = logging.getLogger("uvicorn.error")
@@ -71,13 +71,12 @@ async def optimize_banner(
         logger.warning("optimize: 400 Could not decode image: %s", e)
         raise HTTPException(status_code=400, detail="Could not decode image")
 
-    # Resize to banner resolution
+    # Resize to banner resolution, then quantize to the 16 dye colors
     img_small = img.resize((W, H), Image.LANCZOS)
     target_rgb = np.array(img_small, dtype=np.uint8)
+    target_rgb = quantize_to_dye_colors(target_rgb)
 
-    # Also return the resized source pixels for the frontend preview
     source_pixels = target_rgb.tolist()
-
     result = optimize(target_rgb, max_layers=max_layers, base_dye=base_dye or None)
 
     return JSONResponse({

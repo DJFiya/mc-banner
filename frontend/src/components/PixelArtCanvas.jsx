@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef } from 'react'
+import { DYE_PALETTE, WHITE_DYE_RGB } from '../constants/dyes.js'
 
 const W = 20, H = 40
 
@@ -6,7 +7,7 @@ function createWhiteGrid() {
   const grid = []
   for (let y = 0; y < H; y++) {
     const row = []
-    for (let x = 0; x < W; x++) row.push([255, 255, 255])
+    for (let x = 0; x < W; x++) row.push([...WHITE_DYE_RGB])
     grid.push(row)
   }
   return grid
@@ -90,13 +91,13 @@ const BRUSH_TYPES = [
 ]
 
 export default function PixelArtCanvas({ pixels, onChange, displayCellSize = 10 }) {
-  const [color, setColor] = useState('#000000')
+  const [selectedRgb, setSelectedRgb] = useState(() => [...DYE_PALETTE[15].rgb]) // black
+  const [colorModalOpen, setColorModalOpen] = useState(false)
   const [tool, setTool] = useState('pencil')
   const [brushSize, setBrushSize] = useState(2)
   const [brushType, setBrushType] = useState('circle')
   const [isDrawing, setIsDrawing] = useState(false)
   const gridRef = useRef(null)
-  const colorInputRef = useRef(null)
 
   const getCell = useCallback((e) => {
     const el = gridRef.current
@@ -108,17 +109,8 @@ export default function PixelArtCanvas({ pixels, onChange, displayCellSize = 10 
     return null
   }, [])
 
-  const colorToRgb = useCallback((hex) => {
-    const h = (hex || color).replace('#', '')
-    return [
-      parseInt(h.slice(0, 2), 16),
-      parseInt(h.slice(2, 4), 16),
-      parseInt(h.slice(4, 6), 16),
-    ]
-  }, [color])
-
   const drawAt = useCallback((x, y) => {
-    const [r, g, b] = colorToRgb(color)
+    const [r, g, b] = selectedRgb
     const next = clonePixels(pixels)
     if (tool === 'brush' && brushSize > 1) {
       const cells = getBrushCells(x, y, brushSize, brushType)
@@ -127,13 +119,13 @@ export default function PixelArtCanvas({ pixels, onChange, displayCellSize = 10 
       next[y][x] = [r, g, b]
     }
     onChange(next)
-  }, [color, colorToRgb, pixels, onChange, tool, brushSize, brushType])
+  }, [selectedRgb, pixels, onChange, tool, brushSize, brushType])
 
   const fillAt = useCallback((x, y) => {
-    const fillColor = colorToRgb(color)
+    const fillColor = [...selectedRgb]
     const next = floodFill(pixels, x, y, fillColor)
     onChange(next)
-  }, [colorToRgb, pixels, onChange])
+  }, [selectedRgb, pixels, onChange])
 
   const handlePointerDown = useCallback((e) => {
     e.preventDefault()
@@ -257,48 +249,119 @@ export default function PixelArtCanvas({ pixels, onChange, displayCellSize = 10 
             </div>
           </>
         )}
-        <input
-          ref={colorInputRef}
-          type="color"
-          value={color}
-          onChange={(e) => setColor(e.target.value)}
-          aria-label="Pick drawing color"
-          style={{
-            position: 'absolute',
-            width: 1,
-            height: 1,
-            opacity: 0,
-            pointerEvents: 'none',
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => colorInputRef.current?.click()}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '6px 10px',
-            borderRadius: 8,
-            fontSize: 13,
-            color: 'var(--muted)',
-            border: '1px solid var(--border)',
-            background: 'var(--surface)',
-            cursor: 'pointer',
-          }}
-        >
-          <span
+        <div style={{ position: 'relative' }}>
+          <button
+            type="button"
+            onClick={() => setColorModalOpen((o) => !o)}
             style={{
-              width: 24,
-              height: 24,
-              borderRadius: 6,
-              background: color,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '6px 10px',
+              borderRadius: 8,
+              fontSize: 13,
+              color: 'var(--muted)',
               border: '1px solid var(--border)',
-              flexShrink: 0,
+              background: 'var(--surface)',
+              cursor: 'pointer',
             }}
-          />
-          Color
-        </button>
+          >
+            <span
+              style={{
+                width: 24,
+                height: 24,
+                borderRadius: 6,
+                background: `rgb(${selectedRgb[0]},${selectedRgb[1]},${selectedRgb[2]})`,
+                border: '1px solid var(--border)',
+                flexShrink: 0,
+              }}
+            />
+            Color
+          </button>
+          {colorModalOpen && (
+            <>
+              <div
+                role="presentation"
+                style={{
+                  position: 'fixed',
+                  inset: 0,
+                  zIndex: 1000,
+                  background: 'rgba(0,0,0,0.4)',
+                }}
+                onClick={() => setColorModalOpen(false)}
+              />
+              <div
+                style={{
+                  position: 'fixed',
+                  left: '50%',
+                  top: '50%',
+                  transform: 'translate(-50%, -50%)',
+                  zIndex: 1001,
+                  background: 'var(--surface)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 16,
+                  boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
+                }}
+                role="dialog"
+                aria-label="Pick dye color"
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>Dye color</span>
+                  <button
+                    type="button"
+                    onClick={() => setColorModalOpen(false)}
+                    style={{
+                      padding: 4,
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--muted)',
+                      cursor: 'pointer',
+                      fontSize: 18,
+                      lineHeight: 1,
+                    }}
+                    aria-label="Close"
+                  >
+                    ×
+                  </button>
+                </div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(4, 1fr)',
+                    gap: 8,
+                  }}
+                >
+                  {DYE_PALETTE.map((d) => {
+                    const isSelected =
+                      selectedRgb[0] === d.rgb[0] && selectedRgb[1] === d.rgb[1] && selectedRgb[2] === d.rgb[2]
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        title={d.label}
+                        onClick={() => {
+                          setSelectedRgb([...d.rgb])
+                          setColorModalOpen(false)
+                        }}
+                        style={{
+                          width: 48,
+                          height: 48,
+                          padding: 0,
+                          borderRadius: 8,
+                          border: `2px solid ${isSelected ? 'var(--highlight)' : 'var(--border)'}`,
+                          background: `rgb(${d.rgb[0]},${d.rgb[1]},${d.rgb[2]})`,
+                          cursor: 'pointer',
+                          boxSizing: 'border-box',
+                        }}
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
         <button
           type="button"
           onClick={handleClear}

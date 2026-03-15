@@ -24,13 +24,37 @@ DYE_COLORS: dict[str, tuple[int, int, int]] = {
     "black":      ( 29,  29,  33),
 }
 
-# Perceptual weights (luminance-based, for linear RGB)
+DYE_RGBS = np.array([DYE_COLORS[k] for k in DYE_COLORS], dtype=np.float32)
+
+# Perceptual weights (luminance-based, for linear RGB) — same as optimizer scoring
 _W = np.array([0.299, 0.587, 0.114], dtype=np.float32)
+
 
 def _to_linear(arr: np.ndarray) -> np.ndarray:
     """sRGB uint8 or float [0,255] → linear float32 [0,1]."""
     v = np.asarray(arr, dtype=np.float32) / 255.0
     return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def quantize_to_dye_colors(target_rgb: np.ndarray) -> np.ndarray:
+    """
+    Map each pixel to the nearest Minecraft dye color using the same perceptual
+    metric as the optimizer (linear RGB + luminance weights). This keeps
+    quantization consistent with layer scoring.
+    target_rgb: (H, W, 3) uint8. Returns (H, W, 3) uint8 with only dye colors.
+    """
+    h, w, _ = target_rgb.shape
+    flat = target_rgb.reshape(-1, 3).astype(np.float32)  # (N, 3)
+    lin_flat = _to_linear(flat)  # (N, 3)
+    lin_dyes = _to_linear(DYE_RGBS)  # (16, 3)
+    # Perceptual squared distance: (N, 16, 3) diff, then * _W, sum -> (N, 16)
+    diff = lin_flat[:, np.newaxis, :] - lin_dyes[np.newaxis, :, :]  # (N, 16, 3)
+    d2 = (diff ** 2) * _W[np.newaxis, np.newaxis, :]  # (N, 16, 3)
+    d2 = d2.sum(axis=2)  # (N, 16)
+    best = np.argmin(d2, axis=1)  # (N,)
+    out = DYE_RGBS[best].astype(np.uint8)
+    return out.reshape(h, w, 3)
+
 
 def perceptual_mse_linear(a: np.ndarray, b: np.ndarray) -> float:
     """Perceptual MSE in linear RGB so brightness differences match human perception.

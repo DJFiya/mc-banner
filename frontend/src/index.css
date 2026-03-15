@@ -45,28 +45,6 @@ input[type=range] {
   accent-color: var(--highlight);
 }
 
-/* Themed color picker input (swatch area) */
-input[type=color] {
-  background: var(--surface2) !important;
-  border: 1px solid var(--border) !important;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-input[type=color]::-webkit-color-swatch-wrapper {
-  padding: 4px;
-}
-
-input[type=color]::-webkit-color-swatch {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-}
-
-input[type=color]::-moz-color-swatch {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-}
-
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: var(--bg); }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
